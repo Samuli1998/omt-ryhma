@@ -364,7 +364,7 @@ $('pushOn').onclick = async () => {
 };
 $('pushTest').onclick = async () => {
   $('pushTest').disabled = true; msg($('setMsg'));
-  const { data, error } = await sb.functions.invoke('omt-muistutukset', { body: { test: true } });
+  const { data, error } = await sb.functions.invoke('clever-worker', { body: { test: true } });
   $('pushTest').disabled = false;
   if (error) return msg($('setMsg'), 'Testi epäonnistui: ' + errText(error), true);
   msg($('setMsg'), data && data.sent ? 'Testi-ilmoitus lähetetty. Sen pitäisi näkyä hetken kuluttua.' : 'Laitteita ei löytynyt. Ota muistutukset uudelleen käyttöön.', !(data && data.sent));
