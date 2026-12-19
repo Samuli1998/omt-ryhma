@@ -347,6 +347,7 @@ const b64 = s => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = ato
 const enc = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const isIos = /iP(hone|ad|od)/.test(navigator.userAgent);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushMissing = () => [!('serviceWorker' in navigator) && 'serviceWorker', !('PushManager' in window) && 'PushManager', typeof Notification === 'undefined' && 'Notification'].filter(Boolean).join(', ');
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
 async function currentSub() {
   const reg = await navigator.serviceWorker.getRegistration();
@@ -358,7 +359,9 @@ async function pushStatus() {
   if (!pushSupported()) {
     st.textContent = isIos && !standalone
       ? 'iPhonessa lisää ensin sivu Koti-valikkoon (Jaa → Lisää Koti-valikkoon) ja avaa se sieltä.'
-      : 'Tämä selain ei tue ilmoituksia.';
+      : /Android/.test(navigator.userAgent)
+        ? `Tämä selain ei tue ilmoituksia. Avaa sivu Chromessa ja lisää se sieltä: ⋮ → Lisää aloitusnäyttöön. (Puuttuu: ${pushMissing()})`
+        : `Tämä selain ei tue ilmoituksia. (Puuttuu: ${pushMissing()})`;
     return;
   }
   if (Notification.permission === 'denied') { st.textContent = 'Ilmoitukset on estetty selaimen asetuksista.'; return; }
