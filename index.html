@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>OMT-ryhmä · Tehtävät</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%23e2574c%22/%3E%3Cpath d=%22M16 16V2a14 14 0 0 1 12.1 21z%22 fill=%22%233fae6a%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="supabase.js"></script>
+</head>
+<body>
+
+<!-- Kirjautuminen -->
+<section id="gate" class="gate" hidden>
+  <div class="logo">OMT-ryhmä</div>
+  <form id="authForm" class="box" novalidate>
+    <h1 id="authTitle">Kirjaudu sisään</h1>
+    <p id="authLead">Ryhmän tehtävät ja palautukset yhdessä paikassa.</p>
+    <label class="field">Sähköposti <input id="email" type="email" autocomplete="email" required></label>
+    <label class="field">Salasana <input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
+    <div class="actions">
+      <button class="btn primary" id="authBtn" type="submit">Kirjaudu</button>
+      <button class="linkbtn" id="authSwitch" type="button">Uusi täällä? Luo tunnus</button>
+    </div>
+    <div id="authMsg" class="msg" hidden></div>
+  </form>
+</section>
+
+<!-- Ryhmään liittyminen -->
+<section id="join" class="gate" hidden>
+  <div class="logo">OMT-ryhmä</div>
+  <form id="joinForm" class="box" novalidate>
+    <h1>Liity ryhmään</h1>
+    <p>Kysy ryhmäkoodi ryhmän ylläpitäjältä. Nimesi näkyy vain sinulle, muut eivät näe sitä.</p>
+    <label class="field">Ryhmäkoodi <input id="joinCode" autocomplete="off" required></label>
+    <label class="field">Nimesi <input id="joinName" autocomplete="given-name" maxlength="60" required></label>
+    <div class="actions">
+      <button class="btn primary" type="submit">Liity</button>
+      <button class="linkbtn" type="button" data-logout>Kirjaudu ulos</button>
+    </div>
+    <div id="joinMsg" class="msg" hidden></div>
+  </form>
+</section>
+
+<!-- Sovellus -->
+<div id="app" class="wrap" hidden>
+  <header>
+    <div class="logo">OMT-ryhmä</div>
+    <span class="sub">Tehtävät &amp; palautukset</span>
+    <span class="spacer"></span>
+    <div class="menu">
+      <button class="btn bell" id="bellBtn" aria-label="Ilmoitukset" aria-expanded="false">🔔 <span class="dot" id="bellDot" hidden></span></button>
+      <div class="panel" id="panel"><h4>Ilmoitukset</h4><div id="notes"></div></div>
+    </div>
+    <button class="btn me" id="meBtn" aria-label="Asetukset"><span class="avatar">🙂</span><span id="meName"></span></button>
+  </header>
+
+  <div class="alert" id="kiire" hidden>
+    <span class="boom">KIIRE!</span>
+    <div><b id="alertTitle"></b><br><span class="meta" id="alertMeta"></span></div>
+    <button class="btn x" id="alertX">Selvä</button>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-tab="kurssit">📚 Kurssit</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="cal">📅 Kalenteri</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="admin" id="adminTab" hidden>🛠️ Ylläpito</button>
+  </nav>
+
+  <div id="loadMsg" class="loading">Ladataan…</div>
+  <div id="errMsg" class="msg err" hidden></div>
+
+  <section id="view-kurssit" hidden>
+    <div class="legend"><span><i style="background:var(--green)"></i>palauttanut</span><span><i style="background:var(--red)"></i>kesken</span><span>Piirakka on anonyymi: nimiä ei näytetä kenellekään.</span></div>
+    <div class="courses" id="courses"></div>
+  </section>
+
+  <section id="view-cal" hidden>
+    <div class="cal-head">
+      <button class="btn" id="prev" aria-label="Edellinen kuukausi">←</button>
+      <h2 id="calTitle"></h2>
+      <button class="btn" id="next" aria-label="Seuraava kuukausi">→</button>
+      <span class="cal-note">Sama kalenteri kaikille · <b style="color:var(--red)">!</b> = palautus, klikkaa päivää</span>
+    </div>
+    <div class="cal" id="cal"></div>
+    <div class="info" id="info" hidden></div>
+  </section>
+
+  <section id="view-admin" hidden>
+    <div class="admin">
+      <form class="box" id="courseForm">
+        <h2 id="courseFormTitle">Lisää kurssi</h2>
+        <label class="field">Kurssin nimi <input id="cName" maxlength="120" required></label>
+        <div class="field">Väri <div class="colors" id="cColors"></div></div>
+        <div class="actions">
+          <button class="btn primary" type="submit" id="cSave">Lisää kurssi</button>
+          <button class="linkbtn" type="button" id="cCancel" hidden>Peru muokkaus</button>
+        </div>
+        <ul class="alist" id="courseList"></ul>
+      </form>
+      <form class="box" id="taskForm">
+        <h2 id="taskFormTitle">Lisää tehtävä</h2>
+        <label class="field">Kurssi <select id="tCourse" required></select></label>
+        <label class="field">Tehtävän nimi <input id="tTitle" maxlength="200" required></label>
+        <label class="field">Palautuspäivä <input id="tDue" type="date" required></label>
+        <label class="field">Lisätiedot (valinnainen) <textarea id="tDesc" maxlength="2000"></textarea></label>
+        <div class="actions">
+          <button class="btn primary" type="submit" id="tSave">Lisää tehtävä</button>
+          <button class="linkbtn" type="button" id="tCancel" hidden>Peru muokkaus</button>
+        </div>
+        <ul class="alist" id="taskList"></ul>
+      </form>
+    </div>
+    <div id="adminMsg" class="msg" hidden></div>
+  </section>
+</div>
+
+<!-- Asetukset -->
+<dialog id="settings" class="box" style="max-width:420px;width:calc(100% - 32px)">
+  <form id="setForm" method="dialog">
+    <h2>Asetukset</h2>
+    <label class="field">Nimesi (näkyy vain sinulle) <input id="sName" maxlength="60" required></label>
+    <p style="margin:6px 0 8px;color:var(--ink);font-weight:800">Kiire-muistutus viikkoa ennen palautusta</p>
+    <label class="toggle"><input type="checkbox" id="sEmail"> Sähköpostiin</label>
+    <label class="toggle"><input type="checkbox" id="sPush"> Puhelimen ilmoituksena</label>
+    <p class="meta" id="pushNote">Muistutukset lähtevät vain tehtävistä, joita et ole vielä merkinnyt tehdyiksi.</p>
+    <div class="actions">
+      <button class="btn primary" id="sSave" value="save">Tallenna</button>
+      <button class="btn" value="cancel" formnovalidate>Sulje</button>
+      <span class="spacer"></span>
+      <button class="linkbtn" type="button" data-logout>Kirjaudu ulos</button>
+    </div>
+    <div id="setMsg" class="msg" hidden></div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
