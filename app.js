@@ -80,12 +80,15 @@ document.querySelectorAll('[data-logout]').forEach(b => b.onclick = async () => 
 
 $('joinForm').onsubmit = async e => {
   e.preventDefault();
-  const code = $('joinCode').value.trim(), name = $('joinName').value.trim();
-  if (!code || !name) return msg($('joinMsg'), 'Täytä ryhmäkoodi ja nimi.', true);
+  const code = $('joinCode').value.trim();
+  const inPie = document.querySelector('input[name=joinPie]:checked')?.value !== '0';
+  if (!code) return msg($('joinMsg'), 'Anna ryhmäkoodi.', true);
   const btn = e.submitter; if (btn) btn.disabled = true; msg($('joinMsg'));
-  const { error } = await sb.rpc('omt_join', { p_code: code, p_name: name });
+  // Nimeä ei kysytä: tietokanta vaatii arvon, joten kaikilla on sama 'Jäsen'
+  const { error } = await sb.rpc('omt_join', { p_code: code, p_name: 'Jäsen' });
   if (btn) btn.disabled = false;
   if (error) return msg($('joinMsg'), errText(error), true);
+  await setPie(inPie); // ei kaadu, jos in_pie-saraketta ei vielä ole
   await boot();
 };
 
@@ -106,7 +109,6 @@ async function boot() {
   S.me = data;
   if (!data.member) { show('join'); return; }
   show('app');
-  $('meName').textContent = data.name || '';
   $('adminTab').hidden = !data.admin;
   setTab(S.tab === 'admin' && !data.admin ? 'kurssit' : S.tab);
   await load();
@@ -235,7 +237,7 @@ function renderInfo() {
       return `<div class="info-item">${pie(t.id, false)}
         <div><span class="tag" style="background:${esc(c.color)}">${esc(c.name)}</span>
           <h4>${esc(t.title)}</h4>
-          <div class="meta">${leftText(left)} · ${done}/${total} palauttanut · ${me ? "<b style='color:#23864a'>Sinä: tehty ✓</b>" : "<b style='color:#c23d33'>Sinä: kesken</b>"}</div>
+          <div class="meta">${leftText(left)} · ${done}/${total} palauttanut · ${me ? '<b class="green">Sinä: tehty ✓</b>' : '<b class="red">Sinä: kesken</b>'}</div>
           ${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}
         </div></div>`;
     }).join('');
@@ -317,20 +319,24 @@ $('view-admin').onclick = async e => {
 };
 
 // ── Asetukset ──────────────────────────────────────────────────────────
+async function setPie(on) {
+  const { error } = await sb.from('omt_members').update({ in_pie: on }).eq('id', S.user.id);
+  return error;
+}
 $('meBtn').onclick = () => {
-  $('sName').value = S.me.name || '';
+  $('pieBox').hidden = typeof S.me.in_pie !== 'boolean'; // piilossa, kunnes SQL 009 on ajettu
+  $('sPie').checked = S.me.in_pie !== false;
   msg($('setMsg')); $('settings').showModal(); pushStatus();
   if (matchMedia('(pointer: coarse)').matches) document.activeElement?.blur(); // ei näppäimistöä puhelimessa heti auetessa
 };
-$('setForm').onsubmit = async e => {
-  if (e.submitter?.value !== 'save') return;
-  e.preventDefault();
-  const name = $('sName').value.trim();
-  if (!name) return msg($('setMsg'), 'Anna nimi.', true);
-  const { error } = await sb.from('omt_members').update({ display_name: name }).eq('id', S.user.id);
-  if (error) return msg($('setMsg'), errText(error), true);
-  S.me.name = name; $('meName').textContent = name;
-  $('settings').close();
+$('sPie').onchange = async () => {
+  const on = $('sPie').checked; $('sPie').disabled = true; msg($('setMsg'));
+  const error = await setPie(on);
+  $('sPie').disabled = false;
+  if (error) { $('sPie').checked = !on; return msg($('setMsg'), errText(error), true); }
+  S.me.in_pie = on;
+  msg($('setMsg'), on ? 'Merkintäsi näkyvät nyt piirakoissa.' : 'Merkintäsi eivät enää näy piirakoissa.');
+  await refreshCounts(); render();
 };
 
 // ── Kiire-muistutus puhelimeen (Web Push; Edge Function omt-muistutukset) ──
@@ -411,8 +417,10 @@ $('cal').onclick = e => {
 $('prev').onclick = () => { S.calMonth.setMonth(S.calMonth.getMonth() - 1); renderCal(); };
 $('next').onclick = () => { S.calMonth.setMonth(S.calMonth.getMonth() + 1); renderCal(); };
 $('alertX').onclick = () => { S.alertDismissed = true; $('kiire').hidden = true; };
+const closePanel = () => { $('panel').classList.remove('open'); $('bellBtn').setAttribute('aria-expanded', false); };
 $('bellBtn').onclick = () => { const o = $('panel').classList.toggle('open'); $('bellBtn').setAttribute('aria-expanded', o); };
-document.addEventListener('click', e => { if (!e.target.closest('.menu')) { $('panel').classList.remove('open'); $('bellBtn').setAttribute('aria-expanded', false); } });
+document.addEventListener('click', e => { if (!e.target.closest('.menu')) closePanel(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('panel').classList.contains('open')) { closePanel(); $('bellBtn').focus(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.me?.member) load(); });
 
 // Käynnistys: onAuthStateChange laukaisee INITIAL_SESSION-tapahtuman, joka kutsuu boot()

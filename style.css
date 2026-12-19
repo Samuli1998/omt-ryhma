@@ -151,7 +151,7 @@ button.day[aria-pressed="true"]{box-shadow:3px 3px 0 var(--line)}
 .loading{padding:30px;text-align:center;color:var(--muted);font-weight:700}
 .desc{font-size:13px;margin-top:4px;white-space:pre-wrap}
 .menu{position:relative}
-.menu .panel{top:44px;right:0;position:absolute}
+.menu .panel{top:44px;right:0;position:absolute;width:min(340px,calc(100vw - 32px))}
 
 .admin{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
 .admin .box{box-shadow:var(--shadow)}
@@ -184,3 +184,31 @@ dialog::backdrop{background:rgba(31,29,26,.45)}
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
 .sem.big{width:60px;height:60px;display:grid;place-items:center;border-width:2.5px;border-radius:12px;font-size:13px;margin:0;box-shadow:2px 2px 0 var(--line)}
 @media (max-width:640px){ .day .sem{font-size:0;height:8px;width:100%;padding:0;margin-top:2px} }
+/* Piirakkavalinta liittyessä */
+.choice{border:0;padding:0;margin:4px 0 12px;min-width:0}
+.choice legend{font-weight:800;font-size:14px;padding:0;margin-bottom:4px}
+.choice>.meta{margin:0 0 10px}
+.opt{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;cursor:pointer;background:var(--paper)}
+.opt:has(input:checked){background:var(--yellow);box-shadow:2px 2px 0 var(--line)}
+.opt input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--ink);flex:none}
+.opt input:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+.opt b{display:block;font-size:15px}
+.opt small{display:block;color:var(--muted);font-size:13px}
+/* Asetukset */
+dialog.box{max-width:420px;width:calc(100% - 32px)}
+.box p.pb-title{margin:0 0 4px;color:var(--ink);font-weight:800}
+.box p.pb-text{margin:0 0 8px}
+.box p.pb-state{margin:0 0 8px;color:var(--ink);font-weight:700;font-size:13px}
+.toggle input:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+.green{color:#23864a} .red{color:#c23d33}
+/* Ilmoituspaneeli puhelimessa: koko otsakkeen levyinen, ei valu yli reunan */
+header{position:relative}
+@media (max-width:640px){
+  .me-lbl{display:none}
+  .me{padding:5px 8px}
+  .menu{position:static}
+  .menu .panel{left:0;right:0;top:calc(100% + 10px);width:auto}
+}
+/* Tehtävärivi: piirakka · teksti · merkintä samalla rivillä (puhelimessa merkintä omalla rivillään) */
+.row .check{grid-column:auto;white-space:nowrap}
+@media (max-width:640px){ .row .check{grid-column:1 / -1} }

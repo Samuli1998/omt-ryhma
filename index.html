@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="theme-color" content="#ffd35c">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script src="supabase.js"></script>
 </head>
 <body>
@@ -35,9 +35,14 @@
   <div class="logo">OMT-ryhmä</div>
   <form id="joinForm" class="box" novalidate>
     <h1>Liity ryhmään</h1>
-    <p>Kysy ryhmäkoodi ryhmän ylläpitäjältä. Nimesi näkyy vain sinulle, muut eivät näe sitä.</p>
+    <p>Kysy ryhmäkoodi ryhmän ylläpitäjältä. Nimeä ei tarvita.</p>
     <label class="field">Ryhmäkoodi <input id="joinCode" autocomplete="off" required></label>
-    <label class="field">Nimesi <input id="joinName" autocomplete="given-name" maxlength="60" required></label>
+    <fieldset class="choice">
+      <legend>Osallistutko piirakkaan?</legend>
+      <p class="meta">Piirakka näyttää anonyymisti, moniko on palauttanut tehtävän. Kun punaista on vielä paljon, ryhmä voi muistuttaa toisiaan. Kukaan ei näe, kuka on palauttanut.</p>
+      <label class="opt"><input type="radio" name="joinPie" value="1" checked><span><b>Kyllä, osallistun</b><small>Palautukseni näkyvät vihreänä muiden mukana.</small></span></label>
+      <label class="opt"><input type="radio" name="joinPie" value="0"><span><b>En osallistu</b><small>Näet piirakat, mutta merkintäsi eivät näy niissä.</small></span></label>
+    </fieldset>
     <div class="actions">
       <button class="btn primary" type="submit">Liity</button>
       <button class="linkbtn" type="button" data-logout>Kirjaudu ulos</button>
@@ -56,7 +61,7 @@
       <button class="btn bell" id="bellBtn" aria-label="Ilmoitukset" aria-expanded="false">🔔 <span class="dot" id="bellDot" hidden></span></button>
       <div class="panel" id="panel"><h4>Ilmoitukset</h4><div id="notes"></div></div>
     </div>
-    <button class="btn me" id="meBtn" aria-label="Asetukset"><span class="avatar">🙂</span><span id="meName"></span></button>
+    <button class="btn me" id="meBtn" aria-label="Asetukset"><span class="avatar" aria-hidden="true">⚙️</span><span class="me-lbl">Asetukset</span></button>
   </header>
 
   <div class="alert" id="kiire" hidden>
@@ -75,7 +80,7 @@
   <div id="errMsg" class="msg err" hidden></div>
 
   <section id="view-kurssit" hidden>
-    <div class="legend"><span><i style="background:var(--green)"></i>palauttanut</span><span><i style="background:var(--red)"></i>kesken</span><span>Piirakka on anonyymi: nimiä ei näytetä kenellekään.</span></div>
+    <div class="legend"><span><i style="background:var(--green)"></i>palauttanut</span><span><i style="background:var(--red)"></i>kesken</span><span>Piirakka on anonyymi: kukaan ei näe, kuka on palauttanut.</span></div>
     <div class="courses" id="courses"></div>
   </section>
 
@@ -84,7 +89,7 @@
       <button class="btn" id="prev" aria-label="Edellinen kuukausi">←</button>
       <h2 id="calTitle"></h2>
       <button class="btn" id="next" aria-label="Seuraava kuukausi">→</button>
-      <span class="cal-note">Sama kalenteri kaikille · <b style="color:var(--red)">!</b> = palautus · värilappu = seminaari/tentti · klikkaa päivää</span>
+      <span class="cal-note">Sama kalenteri kaikille · <b class="red">!</b> = palautus · värilappu = seminaari/tentti · klikkaa päivää</span>
     </div>
     <div class="cal" id="cal"></div>
     <div class="info" id="info" hidden></div>
@@ -120,14 +125,18 @@
 </div>
 
 <!-- Asetukset -->
-<dialog id="settings" class="box" style="max-width:420px;width:calc(100% - 32px)">
+<dialog id="settings" class="box" aria-labelledby="setTitle">
   <form id="setForm" method="dialog">
-    <h2>Asetukset</h2>
-    <label class="field">Nimesi (näkyy vain sinulle) <input id="sName" maxlength="60" required></label>
+    <h2 id="setTitle">Asetukset</h2>
+    <div class="pushbox" id="pieBox">
+      <p class="pb-title">Piirakka</p>
+      <label class="toggle"><input type="checkbox" id="sPie"> Osallistun piirakkaan anonyymisti</label>
+      <p class="meta pb-text">Kun et osallistu, näet piirakat, mutta omat merkintäsi eivät näy niissä.</p>
+    </div>
     <div class="pushbox">
-      <p style="margin:0 0 4px;color:var(--ink);font-weight:800">Kiire-muistutus puhelimeen</p>
-      <p class="meta" style="margin:0 0 8px">Ilmoitus tulee viikkoa ennen palautusta, jos et ole vielä merkinnyt tehtävää tehdyksi.</p>
-      <p id="pushState" class="meta" style="margin:0 0 8px;color:var(--ink);font-weight:700"></p>
+      <p class="pb-title">Kiire-muistutus puhelimeen</p>
+      <p class="meta pb-text">Ilmoitus tulee viikkoa ennen palautusta, jos et ole vielä merkinnyt tehtävää tehdyksi.</p>
+      <p id="pushState" class="pb-state"></p>
       <div class="actions">
         <button class="btn small primary" type="button" id="pushOn" hidden>Ota käyttöön tällä laitteella</button>
         <button class="btn small" type="button" id="pushTest" hidden>Lähetä testi-ilmoitus</button>
@@ -135,8 +144,7 @@
       </div>
     </div>
     <div class="actions">
-      <button class="btn primary" id="sSave" value="save">Tallenna</button>
-      <button class="btn" value="cancel" formnovalidate>Sulje</button>
+      <button class="btn primary" value="close">Valmis</button>
       <span class="spacer"></span>
       <button class="linkbtn" type="button" data-logout>Kirjaudu ulos</button>
     </div>
@@ -144,6 +152,6 @@
   </form>
 </dialog>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
