@@ -22,7 +22,7 @@ const leftText = n => n > 1 ? `${n} päivää jäljellä` : n === 1 ? 'huomenna'
 
 const S = {
   user: null, me: null,
-  courses: [], tasks: [], mine: new Set(), counts: new Map(),
+  courses: [], tasks: [], events: [], mine: new Set(), counts: new Map(),
   tab: 'kurssit', openCourses: new Set(), openedDefault: false,
   calMonth: new Date(today().getFullYear(), today().getMonth(), 1), selDay: null,
   popId: null, alertDismissed: false, editCourse: null, editTask: null, busy: false
@@ -116,17 +116,19 @@ async function boot() {
 function fail(e) { $('loadMsg').hidden = true; msg($('errMsg'), errText(e) + ' Päivitä sivu yrittääksesi uudelleen.', true); }
 
 async function load() {
-  const [c, t, m, n] = await Promise.all([
+  const [c, t, m, n, ev] = await Promise.all([
     sb.from('omt_courses').select('*').order('sort').order('name'),
     sb.from('omt_tasks').select('*').order('due_date'),
     sb.from('omt_completions').select('task_id'),
-    sb.rpc('omt_task_counts')
+    sb.rpc('omt_task_counts'),
+    sb.from('omt_events').select('*').order('start_date')
   ]);
   const err = c.error || t.error || m.error || n.error;
   if (err) return fail(err);
   S.courses = c.data; S.tasks = t.data;
   S.mine = new Set(m.data.map(r => r.task_id));
   S.counts = new Map(n.data.map(r => [r.task_id, r]));
+  S.events = ev.error ? [] : ev.data; // toimii myös ilman omt_events-taulua
   if (!S.openedDefault) {
     const first = S.tasks.find(x => !S.mine.has(x.id) && daysLeft(x.due_date) >= 0);
     if (first) S.openCourses.add(first.course_id);
@@ -201,22 +203,33 @@ function renderCal() {
   let h = ['ma', 'ti', 'ke', 'to', 'pe', 'la', 'su'].map(d => `<div class="dow">${d}</div>`).join('');
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
-    const iso = isoOf(d), due = S.tasks.filter(t => t.due_date === iso);
+    const iso = isoOf(d), due = S.tasks.filter(t => t.due_date === iso), evs = eventsOn(iso);
     const cls = `day ${d.getMonth() !== m ? 'out' : ''} ${+d === +now ? 'today' : ''}`;
-    if (due.length) {
-      const allDone = due.every(t => S.mine.has(t.id));
-      h += `<button class="${cls}" data-iso="${iso}" aria-pressed="${S.selDay === iso}" aria-label="${d.getDate()}.${d.getMonth() + 1}.: ${due.length} palautus">
-        <span class="n">${d.getDate()}</span><span class="bang ${allDone ? 'ok' : ''}">${allDone ? '✓' : '!'}${due.length > 1 ? `<sup>${due.length}</sup>` : ''}</span></button>`;
+    if (due.length || evs.length) {
+      const allDone = due.length && due.every(t => S.mine.has(t.id));
+      const label = [due.length ? `${due.length} palautus` : '', evs.length ? evs.map(e => `${code(e.course_id)} ${e.title}`).join(', ') : ''].filter(Boolean).join(' · ');
+      h += `<button class="${cls}" data-iso="${iso}" aria-pressed="${S.selDay === iso}" aria-label="${d.getDate()}.${d.getMonth() + 1}.: ${esc(label)}">
+        <span class="n">${d.getDate()}</span>
+        ${due.length ? `<span class="bang ${allDone ? 'ok' : ''}">${allDone ? '✓' : '!'}${due.length > 1 ? `<sup>${due.length}</sup>` : ''}</span>` : '<span class="spacer"></span>'}
+        ${evs.map(e => `<span class="sem" style="background:${esc(courseOf(e.course_id).color)}">${esc(code(e.course_id))}</span>`).join('')}</button>`;
     } else h += `<div class="${cls}"><span class="n">${d.getDate()}</span></div>`;
   }
   $('cal').innerHTML = h;
   renderInfo();
 }
+const code = id => courseOf(id).name.split(' ')[0];
+const eventsOn = iso => S.events.filter(e => e.start_date <= iso && e.end_date >= iso);
+const range = e => e.start_date === e.end_date ? fmt(e.start_date) : `${fmt(e.start_date)}–${fmt(e.end_date)}`;
 function renderInfo() {
   const due = S.selDay ? S.tasks.filter(t => t.due_date === S.selDay) : [];
-  $('info').hidden = !due.length; if (!due.length) return;
+  const evs = S.selDay ? eventsOn(S.selDay) : [];
+  $('info').hidden = !due.length && !evs.length; if ($('info').hidden) return;
   const d = parse(S.selDay);
-  $('info').innerHTML = `<div class="info-head"><h3>Palautus ${WD[d.getDay()]} ${fmt(S.selDay)}</h3><span class="spacer"></span><button class="btn" id="infoX">Sulje</button></div>`
+  $('info').innerHTML = `<div class="info-head"><h3>${due.length ? 'Palautus' : 'Ohjelma'} ${WD[d.getDay()]} ${fmt(S.selDay)}</h3><span class="spacer"></span><button class="btn" id="infoX">Sulje</button></div>`
+    + evs.map(e => { const c = courseOf(e.course_id); return `<div class="info-item"><span class="sem big" style="background:${esc(c.color)}">${esc(code(e.course_id))}</span>
+        <div><span class="tag" style="background:${esc(c.color)}">${esc(c.name)}</span>
+          <h4>${esc(e.title)}</h4>
+          <div class="meta">${range(e)}${e.place ? ' · ' + esc(e.place) : ''}</div></div></div>`; }).join('')
     + due.map(t => {
       const left = daysLeft(t.due_date), c = courseOf(t.course_id), me = S.mine.has(t.id), { done, total } = countOf(t.id);
       return `<div class="info-item">${pie(t.id, false)}

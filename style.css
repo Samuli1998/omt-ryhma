@@ -178,3 +178,9 @@ dialog::backdrop{background:rgba(31,29,26,.45)}
 .admin>*{min-width:0}
 .alist li span.t{overflow-wrap:anywhere}
 .pushbox{border:2px dashed #d9cfbd;border-radius:12px;padding:12px;margin:8px 0 12px}
+/* Seminaarit ja tentit kalenterissa: kurssin värinen koodilappu (ei tehtävä) */
+.day .spacer{flex:1}
+.sem{display:block;max-width:100%;margin-top:3px;border:1.5px solid var(--line);border-radius:6px;padding:0 4px;font-size:11px;font-weight:800;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+.sem.big{width:60px;height:60px;display:grid;place-items:center;border-width:2.5px;border-radius:12px;font-size:13px;margin:0;box-shadow:2px 2px 0 var(--line)}
+@media (max-width:640px){ .day .sem{font-size:0;height:8px;width:100%;padding:0;margin-top:2px} }
