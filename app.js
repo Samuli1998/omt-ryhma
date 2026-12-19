@@ -305,20 +305,77 @@ $('view-admin').onclick = async e => {
 
 // ── Asetukset ──────────────────────────────────────────────────────────
 $('meBtn').onclick = () => {
-  $('sName').value = S.me.name || ''; $('sEmail').checked = !!S.me.notify_email; $('sPush').checked = !!S.me.notify_push;
-  msg($('setMsg')); $('settings').showModal();
+  $('sName').value = S.me.name || '';
+  msg($('setMsg')); $('settings').showModal(); pushStatus();
 };
 $('setForm').onsubmit = async e => {
   if (e.submitter?.value !== 'save') return;
   e.preventDefault();
-  const row = { display_name: $('sName').value.trim(), notify_email: $('sEmail').checked, notify_push: $('sPush').checked };
-  if (!row.display_name) return msg($('setMsg'), 'Anna nimi.', true);
-  const { error } = await sb.from('omt_members').update(row).eq('id', S.user.id);
+  const name = $('sName').value.trim();
+  if (!name) return msg($('setMsg'), 'Anna nimi.', true);
+  const { error } = await sb.from('omt_members').update({ display_name: name }).eq('id', S.user.id);
   if (error) return msg($('setMsg'), errText(error), true);
-  Object.assign(S.me, { name: row.display_name, notify_email: row.notify_email, notify_push: row.notify_push });
-  $('meName').textContent = row.display_name;
+  S.me.name = name; $('meName').textContent = name;
   $('settings').close();
 };
+
+// ── Kiire-muistutus puhelimeen (Web Push; Edge Function omt-muistutukset) ──
+const VAPID = 'BA68UQVRpspbkFT750ee_NvkKciSw31FdqmBLSfEenBBI_x0-mTHTYo_capDKTIjXUTxRs89ckBdNOlna4s1NDc';
+const b64 = s => { const p = '='.repeat((4 - (s.length % 4)) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+const enc = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const isIos = /iP(hone|ad|od)/.test(navigator.userAgent);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
+async function currentSub() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+async function pushStatus() {
+  const st = $('pushState');
+  ['pushOn', 'pushTest', 'pushOff'].forEach(id => $(id).hidden = true);
+  if (!pushSupported()) {
+    st.textContent = isIos && !standalone
+      ? 'iPhonessa lisää ensin sivu Koti-valikkoon (Jaa → Lisää Koti-valikkoon) ja avaa se sieltä.'
+      : 'Tämä selain ei tue ilmoituksia.';
+    return;
+  }
+  if (Notification.permission === 'denied') { st.textContent = 'Ilmoitukset on estetty selaimen asetuksista.'; return; }
+  const on = Notification.permission === 'granted' && !!(await currentSub().catch(() => null)) && S.me.notify_push;
+  st.textContent = on ? 'Käytössä tällä laitteella ✓' : 'Ei käytössä tällä laitteella.';
+  $('pushOn').hidden = on; $('pushTest').hidden = !on; $('pushOff').hidden = !on;
+}
+$('pushOn').onclick = async () => {
+  msg($('setMsg'));
+  try {
+    if ((await Notification.requestPermission()) !== 'granted') return pushStatus();
+    const reg = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register('sw.js'));
+    await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }));
+    const { error } = await sb.rpc('omt_push_subscribe', { p_endpoint: sub.endpoint, p_p256dh: enc(sub.getKey('p256dh')), p_auth: enc(sub.getKey('auth')) });
+    if (error) throw error;
+    S.me.notify_push = true;
+    msg($('setMsg'), 'Muistutukset käytössä tällä laitteella.');
+  } catch (e) {
+    const noPerm = (e && e.name === 'NotAllowedError') || (!(e && e.code) && /denied|not allowed/i.test((e && e.message) || e));
+    msg($('setMsg'), 'Käyttöönotto epäonnistui. ' + (noPerm ? 'Salli ilmoitukset selaimen asetuksista.' : errText(e)), true);
+  }
+  pushStatus();
+};
+$('pushTest').onclick = async () => {
+  $('pushTest').disabled = true; msg($('setMsg'));
+  const { data, error } = await sb.functions.invoke('omt-muistutukset', { body: { test: true } });
+  $('pushTest').disabled = false;
+  if (error) return msg($('setMsg'), 'Testi epäonnistui: ' + errText(error), true);
+  msg($('setMsg'), data && data.sent ? 'Testi-ilmoitus lähetetty. Sen pitäisi näkyä hetken kuluttua.' : 'Laitteita ei löytynyt. Ota muistutukset uudelleen käyttöön.', !(data && data.sent));
+};
+$('pushOff').onclick = async () => {
+  msg($('setMsg'));
+  const sub = await currentSub().catch(() => null);
+  if (sub) { await sb.rpc('omt_push_unsubscribe', { p_endpoint: sub.endpoint }); await sub.unsubscribe().catch(() => {}); }
+  msg($('setMsg'), 'Muistutukset poistettu käytöstä tällä laitteella.');
+  pushStatus();
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ── Navigointi ─────────────────────────────────────────────────────────
 function setTab(t) {

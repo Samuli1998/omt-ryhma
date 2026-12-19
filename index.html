@@ -6,6 +6,9 @@
 <meta name="robots" content="noindex">
 <title>OMT-ryhmä · Tehtävät</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%23e2574c%22/%3E%3Cpath d=%22M16 16V2a14 14 0 0 1 12.1 21z%22 fill=%22%233fae6a%22/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#ffd35c">
 <link rel="stylesheet" href="style.css">
 <script src="supabase.js"></script>
 </head>
@@ -121,10 +124,16 @@
   <form id="setForm" method="dialog">
     <h2>Asetukset</h2>
     <label class="field">Nimesi (näkyy vain sinulle) <input id="sName" maxlength="60" required></label>
-    <p style="margin:6px 0 8px;color:var(--ink);font-weight:800">Kiire-muistutus viikkoa ennen palautusta</p>
-    <label class="toggle"><input type="checkbox" id="sEmail"> Sähköpostiin</label>
-    <label class="toggle"><input type="checkbox" id="sPush"> Puhelimen ilmoituksena</label>
-    <p class="meta" id="pushNote">Muistutukset lähtevät vain tehtävistä, joita et ole vielä merkinnyt tehdyiksi.</p>
+    <div class="pushbox">
+      <p style="margin:0 0 4px;color:var(--ink);font-weight:800">Kiire-muistutus puhelimeen</p>
+      <p class="meta" style="margin:0 0 8px">Ilmoitus tulee viikkoa ennen palautusta, jos et ole vielä merkinnyt tehtävää tehdyksi.</p>
+      <p id="pushState" class="meta" style="margin:0 0 8px;color:var(--ink);font-weight:700"></p>
+      <div class="actions">
+        <button class="btn small primary" type="button" id="pushOn" hidden>Ota käyttöön tällä laitteella</button>
+        <button class="btn small" type="button" id="pushTest" hidden>Lähetä testi-ilmoitus</button>
+        <button class="btn small danger" type="button" id="pushOff" hidden>Poista käytöstä</button>
+      </div>
+    </div>
     <div class="actions">
       <button class="btn primary" id="sSave" value="save">Tallenna</button>
       <button class="btn" value="cancel" formnovalidate>Sulje</button>
