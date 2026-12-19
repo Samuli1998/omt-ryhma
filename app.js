@@ -307,6 +307,7 @@ $('view-admin').onclick = async e => {
 $('meBtn').onclick = () => {
   $('sName').value = S.me.name || '';
   msg($('setMsg')); $('settings').showModal(); pushStatus();
+  if (matchMedia('(pointer: coarse)').matches) document.activeElement?.blur(); // ei näppäimistöä puhelimessa heti auetessa
 };
 $('setForm').onsubmit = async e => {
   if (e.submitter?.value !== 'save') return;
