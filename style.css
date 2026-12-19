@@ -212,3 +212,6 @@ header{position:relative}
 /* Tehtävärivi: piirakka · teksti · merkintä samalla rivillä (puhelimessa merkintä omalla rivillään) */
 .row .check{grid-column:auto;white-space:nowrap}
 @media (max-width:640px){ .row .check{grid-column:1 / -1} }
+/* Koodikirjautuminen */
+.field .hint{font-weight:400;font-size:13px;color:var(--muted)}
+.box p.who{margin:-2px 0 12px;color:var(--ink)}

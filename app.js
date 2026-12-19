@@ -28,7 +28,7 @@ const S = {
   popId: null, alertDismissed: false, editCourse: null, editTask: null, busy: false
 };
 
-function show(id) { for (const s of ['gate', 'join', 'app']) $(s).hidden = s !== id; }
+function show(id) { for (const s of ['gate', 'pieStep', 'app']) $(s).hidden = s !== id; }
 function msg(el, text, err) { el.textContent = text || ''; el.hidden = !text; el.classList.toggle('err', !!err); }
 const errText = e => {
   const m = (e && (e.message || e.error_description)) || String(e);
@@ -37,100 +37,104 @@ const errText = e => {
   if (/Password should be/i.test(m)) return 'Salasanan pitää olla vähintään 8 merkkiä.';
   if (/Email not confirmed/i.test(m)) return 'Vahvista ensin sähköpostiosoitteesi sähköpostiin tulleesta linkistä.';
   if (/wrong_code/.test(m)) return 'Ryhmäkoodi ei kelpaa. Tarkista koodi ylläpitäjältä.';
+  if (/bad_username/.test(m)) return 'Käyttäjänimessä pitää olla 2–30 merkkiä.';
+  if (/no_session/.test(m)) return 'Istunto on vanhentunut. Kirjaudu uudelleen.';
+  if (/omt_login|omt_data|Could not find the function/i.test(m)) return 'Palvelimen päivitys puuttuu (SQL 010).';
   if (/rate limit/i.test(m)) return 'Liian monta yritystä. Odota hetki ja yritä uudelleen.';
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Ei yhteyttä palvelimeen. Tarkista verkkoyhteys.';
   return 'Jokin meni pieleen: ' + m;
 };
 
-// ── Kirjautuminen ──────────────────────────────────────────────────────
-let signUpMode = false;
-$('authSwitch').onclick = () => {
-  signUpMode = !signUpMode;
-  $('authTitle').textContent = signUpMode ? 'Luo tunnus' : 'Kirjaudu sisään';
-  $('authBtn').textContent = signUpMode ? 'Luo tunnus' : 'Kirjaudu';
-  $('authSwitch').textContent = signUpMode ? 'Onko sinulla jo tunnus? Kirjaudu' : 'Uusi täällä? Luo tunnus';
-  $('password').autocomplete = signUpMode ? 'new-password' : 'current-password';
-  msg($('authMsg'));
-};
-$('authForm').onsubmit = async e => {
-  e.preventDefault();
-  const email = $('email').value.trim(), password = $('password').value;
-  if (!email || !/.+@.+\..+/.test(email)) return msg($('authMsg'), 'Anna sähköpostiosoite.', true);
-  if (password.length < 8) return msg($('authMsg'), 'Salasanan pitää olla vähintään 8 merkkiä.', true);
-  $('authBtn').disabled = true; msg($('authMsg'));
-  try {
-    if (signUpMode) {
-      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
-      if (error) throw error;
-      // Supabase ei kerro suoraan, että osoite on jo käytössä: silloin identities on tyhjä eikä sähköpostia lähetetä
-      if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length)
-        msg($('authMsg'), 'Tällä sähköpostilla on jo tunnus (sama kuin Kotikeskuksessa). Kirjaudu sisään sillä salasanalla.', true);
-      else if (!data.session) msg($('authMsg'), 'Tunnus luotu. Vahvista sähköpostiosoitteesi sähköpostiin tulleesta linkistä (katso myös roskaposti) ja kirjaudu sitten sisään.');
-    } else {
-      const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) throw error;
-    }
-  } catch (err) { msg($('authMsg'), errText(err), true); }
-  $('authBtn').disabled = false;
-};
-document.querySelectorAll('[data-logout]').forEach(b => b.onclick = async () => {
-  if ($('settings').open) $('settings').close();
-  await sb.auth.signOut();
-});
+// ── Kirjautuminen: ryhmäkoodi + käyttäjänimi (OMT:n oma istunto, ei Supabase-tunnuksia) ──
+const TOKEN_KEY = 'omt-token';
+let token = localStorage.getItem(TOKEN_KEY);
+const rpc = (fn, args) => sb.rpc(fn, { p_token: token, ...args });
 
-$('joinForm').onsubmit = async e => {
+$('loginForm').onsubmit = async e => {
   e.preventDefault();
-  const code = $('joinCode').value.trim();
-  const inPie = document.querySelector('input[name=joinPie]:checked')?.value !== '0';
-  if (!code) return msg($('joinMsg'), 'Anna ryhmäkoodi.', true);
-  const btn = e.submitter; if (btn) btn.disabled = true; msg($('joinMsg'));
-  // Nimeä ei kysytä: tietokanta vaatii arvon, joten kaikilla on sama 'Jäsen'
-  const { error } = await sb.rpc('omt_join', { p_code: code, p_name: 'Jäsen' });
+  const code = $('loginCode').value.trim(), user = $('loginUser').value.trim().replace(/\s+/g, ' ');
+  if (!code) return msg($('loginMsg'), 'Anna ryhmäkoodi.', true);
+  if (user.length < 2 || user.length > 30) return msg($('loginMsg'), 'Käyttäjänimessä pitää olla 2–30 merkkiä.', true);
+  $('loginBtn').disabled = true; msg($('loginMsg'));
+  const { data, error } = await sb.rpc('omt_login', { p_code: code, p_username: user });
+  $('loginBtn').disabled = false;
+  if (error) return msg($('loginMsg'), errText(error), true);
+  token = data.token; localStorage.setItem(TOKEN_KEY, token);
+  $('loginCode').value = '';
+  if (data.new) { $('hiName').textContent = data.username; show('pieStep'); return; }
+  start();
+};
+$('pieForm').onsubmit = async e => {
+  e.preventDefault();
+  const on = document.querySelector('input[name=joinPie]:checked')?.value !== '0';
+  const btn = e.submitter; if (btn) btn.disabled = true;
+  const { error } = await rpc('omt_set_pie', { p_on: on });
   if (btn) btn.disabled = false;
-  if (error) return msg($('joinMsg'), errText(error), true);
-  await setPie(inPie); // ei kaadu, jos in_pie-saraketta ei vielä ole
-  await boot();
+  if (error) return msg($('pieMsg'), errText(error), true);
+  start();
+};
+$('logoutBtn').onclick = async () => {
+  $('settings').close();
+  const t = token; token = null; localStorage.removeItem(TOKEN_KEY);
+  if (t) sb.rpc('omt_logout', { p_token: t }).then(() => {}, () => {});
+  if (S.admin) { await sb.auth.signOut(); await checkAdmin(); }
+  S.me = null; S.openedDefault = false; S.openCourses.clear(); S.alertDismissed = false;
+  $('loginUser').value = ''; msg($('loginMsg'));
+  show('gate');
 };
 
-let booted = false;
-sb.auth.onAuthStateChange((ev, session) => {
-  if (ev === 'TOKEN_REFRESHED' || ev === 'USER_UPDATED') { S.user = session?.user || S.user; return; }
-  const uid = session?.user?.id || null;
-  if (booted && ev === 'SIGNED_IN' && uid === (S.user?.id || null)) return; // välilehden palatessa toistuva SIGNED_IN
-  S.user = session?.user || null; booted = true;
-  if (!S.user) { S.me = null; S.openedDefault = false; S.openCourses.clear(); }
-  setTimeout(boot, 0); // ei Supabase-kutsuja suoraan kuuntelijan sisältä
-});
-
-async function boot() {
-  if (!S.user) { show('gate'); return; }
-  const { data, error } = await sb.rpc('omt_me');
-  if (error) { show('app'); return fail(error); }
-  S.me = data;
-  if (!data.member) { show('join'); return; }
-  show('app');
-  $('adminTab').hidden = !data.admin;
-  setTab(S.tab === 'admin' && !data.admin ? 'kurssit' : S.tab);
+async function start() {
+  if (!token) { show('gate'); return; }
+  show('app'); setTab(S.tab === 'admin' && !S.admin ? 'kurssit' : S.tab);
   await load();
 }
 
+// ── Ylläpitäjä: erillinen sähköpostikirjautuminen (Supabase Auth) ──
+S.admin = false; S.adminEmail = '';
+async function checkAdmin() {
+  const { data: { session } } = await sb.auth.getSession();
+  let admin = false;
+  if (session) { const { data } = await sb.rpc('omt_me'); admin = !!data?.admin; }
+  S.admin = admin; S.adminEmail = admin ? (session.user.email || '') : '';
+  $('adminTab').hidden = !admin;
+  if (!admin && S.tab === 'admin') setTab('kurssit');
+  if (admin) renderAdmin();
+  adminState();
+  return { session, admin };
+}
+function adminState() {
+  $('adminState').textContent = S.admin ? `Kirjautuneena ylläpitäjänä (${S.adminEmail}).` : 'Kurssien ja tehtävien muokkaus vaatii ylläpitäjän kirjautumisen.';
+  $('adminLoginBtn').hidden = S.admin; $('adminLogoutBtn').hidden = !S.admin;
+}
+$('adminLoginBtn').onclick = () => { $('settings').close(); msg($('authMsg')); $('adminDlg').showModal(); };
+$('adminCancel').onclick = () => $('adminDlg').close();
+$('adminLogoutBtn').onclick = async () => { await sb.auth.signOut(); await checkAdmin(); };
+$('adminForm').onsubmit = async e => {
+  e.preventDefault();
+  const email = $('email').value.trim(), password = $('password').value;
+  if (!email || !password) return msg($('authMsg'), 'Anna sähköposti ja salasana.', true);
+  $('authBtn').disabled = true; msg($('authMsg'));
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  $('authBtn').disabled = false;
+  if (error) return msg($('authMsg'), errText(error), true);
+  const { admin } = await checkAdmin();
+  if (!admin) { await sb.auth.signOut(); return msg($('authMsg'), 'Tällä tunnuksella ei ole ylläpito-oikeuksia.', true); }
+  $('password').value = ''; $('adminDlg').close(); setTab('admin');
+};
+
 // ── Data ───────────────────────────────────────────────────────────────
 function fail(e) { $('loadMsg').hidden = true; msg($('errMsg'), errText(e) + ' Päivitä sivu yrittääksesi uudelleen.', true); }
-
+function apply(d) {
+  S.me = d.me; S.courses = d.courses; S.tasks = d.tasks; S.events = d.events;
+  S.mine = new Set(d.mine); S.counts = new Map(d.counts.map(r => [r.task_id, r]));
+}
 async function load() {
-  const [c, t, m, n, ev] = await Promise.all([
-    sb.from('omt_courses').select('*').order('sort').order('name'),
-    sb.from('omt_tasks').select('*').order('due_date'),
-    sb.from('omt_completions').select('task_id'),
-    sb.rpc('omt_task_counts'),
-    sb.from('omt_events').select('*').order('start_date')
-  ]);
-  const err = c.error || t.error || m.error || n.error;
-  if (err) return fail(err);
-  S.courses = c.data; S.tasks = t.data;
-  S.mine = new Set(m.data.map(r => r.task_id));
-  S.counts = new Map(n.data.map(r => [r.task_id, r]));
-  S.events = ev.error ? [] : ev.data; // toimii myös ilman omt_events-taulua
+  const { data, error } = await rpc('omt_data');
+  if (error) {
+    if (/no_session/.test(error.message || '')) { token = null; localStorage.removeItem(TOKEN_KEY); show('gate'); msg($('loginMsg'), 'Kirjaudu uudelleen.'); return; }
+    return fail(error);
+  }
+  apply(data);
   if (!S.openedDefault) {
     const first = S.tasks.find(x => !S.mine.has(x.id) && daysLeft(x.due_date) >= 0);
     if (first) S.openCourses.add(first.course_id);
@@ -139,19 +143,16 @@ async function load() {
   $('loadMsg').hidden = true; msg($('errMsg'));
   render();
 }
-
 async function refreshCounts() {
-  const { data, error } = await sb.rpc('omt_task_counts');
-  if (!error) S.counts = new Map(data.map(r => [r.task_id, r]));
+  const { data, error } = await rpc('omt_data');
+  if (!error) apply(data);
 }
 
 async function toggleDone(el) {
   const id = Number(el.dataset.id), on = el.checked;
   el.disabled = true;
-  const q = on ? sb.from('omt_completions').insert({ task_id: id })
-               : sb.from('omt_completions').delete().eq('task_id', id).eq('user_id', S.user.id);
-  const { error } = await q;
-  if (error && !(on && error.code === '23505')) { el.checked = !on; el.disabled = false; return msg($('errMsg'), errText(error), true); }
+  const { error } = await rpc('omt_set_done', { p_task: id, p_done: on });
+  if (error) { el.checked = !on; el.disabled = false; return msg($('errMsg'), errText(error), true); }
   on ? S.mine.add(id) : S.mine.delete(id);
   await refreshCounts();
   S.popId = on ? id : null; render(); S.popId = null;
@@ -164,11 +165,11 @@ function pie(id, pop) {
   const { done, total } = countOf(id);
   return `<div class="pie ${pop ? 'pop' : ''}" style="--p:${(done / total * 100).toFixed(2)}%" role="img" aria-label="${done}/${total} palauttanut"></div>`;
 }
-function render() { renderCourses(); renderCal(); renderAlert(); if (S.me?.admin) renderAdmin(); }
+function render() { renderCourses(); renderCal(); renderAlert(); if (S.admin) renderAdmin(); }
 
 function renderCourses() {
   if (!S.courses.length) {
-    $('courses').innerHTML = `<div class="empty">Kursseja ei ole vielä lisätty.${S.me?.admin ? ' Lisää ensimmäinen Ylläpito-välilehdeltä.' : ''}</div>`;
+    $('courses').innerHTML = `<div class="empty">Kursseja ei ole vielä lisätty.${S.admin ? ' Lisää ensimmäinen Ylläpito-välilehdeltä.' : ''}</div>`;
     return;
   }
   $('courses').innerHTML = S.courses.map(c => {
@@ -320,11 +321,12 @@ $('view-admin').onclick = async e => {
 
 // ── Asetukset ──────────────────────────────────────────────────────────
 async function setPie(on) {
-  const { error } = await sb.from('omt_members').update({ in_pie: on }).eq('id', S.user.id);
+  const { error } = await rpc('omt_set_pie', { p_on: on });
   return error;
 }
 $('meBtn').onclick = () => {
-  $('pieBox').hidden = typeof S.me.in_pie !== 'boolean'; // piilossa, kunnes SQL 009 on ajettu
+  $('sUser').textContent = S.me.username;
+  adminState();
   $('sPie').checked = S.me.in_pie !== false;
   msg($('setMsg')); $('settings').showModal(); pushStatus();
   if (matchMedia('(pointer: coarse)').matches) document.activeElement?.blur(); // ei näppäimistöä puhelimessa heti auetessa
@@ -371,7 +373,7 @@ $('pushOn').onclick = async () => {
     const reg = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register('sw.js'));
     await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }));
-    const { error } = await sb.rpc('omt_push_subscribe', { p_endpoint: sub.endpoint, p_p256dh: enc(sub.getKey('p256dh')), p_auth: enc(sub.getKey('auth')) });
+    const { error } = await rpc('omt_user_push_subscribe', { p_endpoint: sub.endpoint, p_p256dh: enc(sub.getKey('p256dh')), p_auth: enc(sub.getKey('auth')) });
     if (error) throw error;
     S.me.notify_push = true;
     msg($('setMsg'), 'Muistutukset käytössä tällä laitteella.');
@@ -383,7 +385,7 @@ $('pushOn').onclick = async () => {
 };
 $('pushTest').onclick = async () => {
   $('pushTest').disabled = true; msg($('setMsg'));
-  const { data, error } = await sb.functions.invoke('clever-worker', { body: { test: true } });
+  const { data, error } = await sb.functions.invoke('clever-worker', { body: { test: true, token } });
   $('pushTest').disabled = false;
   if (error) return msg($('setMsg'), 'Testi epäonnistui: ' + errText(error), true);
   msg($('setMsg'), data && data.sent ? 'Testi-ilmoitus lähetetty. Sen pitäisi näkyä hetken kuluttua.' : 'Laitteita ei löytynyt. Ota muistutukset uudelleen käyttöön.', !(data && data.sent));
@@ -391,7 +393,7 @@ $('pushTest').onclick = async () => {
 $('pushOff').onclick = async () => {
   msg($('setMsg'));
   const sub = await currentSub().catch(() => null);
-  if (sub) { await sb.rpc('omt_push_unsubscribe', { p_endpoint: sub.endpoint }); await sub.unsubscribe().catch(() => {}); }
+  if (sub) { await rpc('omt_user_push_unsubscribe', { p_endpoint: sub.endpoint }); S.me.notify_push = false; await sub.unsubscribe().catch(() => {}); }
   msg($('setMsg'), 'Muistutukset poistettu käytöstä tällä laitteella.');
   pushStatus();
 };
@@ -421,6 +423,7 @@ const closePanel = () => { $('panel').classList.remove('open'); $('bellBtn').set
 $('bellBtn').onclick = () => { const o = $('panel').classList.toggle('open'); $('bellBtn').setAttribute('aria-expanded', o); };
 document.addEventListener('click', e => { if (!e.target.closest('.menu')) closePanel(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('panel').classList.contains('open')) { closePanel(); $('bellBtn').focus(); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.me?.member) load(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && token && !$('app').hidden) load(); });
 
-// Käynnistys: onAuthStateChange laukaisee INITIAL_SESSION-tapahtuman, joka kutsuu boot()
+// Käynnistys
+start().then(checkAdmin);

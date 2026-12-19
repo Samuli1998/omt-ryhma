@@ -9,45 +9,40 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="theme-color" content="#ffd35c">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <script src="supabase.js"></script>
 </head>
 <body>
 
-<!-- Kirjautuminen -->
+<!-- Kirjautuminen: ryhmäkoodi + käyttäjänimi -->
 <section id="gate" class="gate" hidden>
   <div class="logo">OMT-ryhmä</div>
-  <form id="authForm" class="box" novalidate>
-    <h1 id="authTitle">Kirjaudu sisään</h1>
-    <p id="authLead">Ryhmän tehtävät ja palautukset yhdessä paikassa.</p>
-    <label class="field">Sähköposti <input id="email" type="email" autocomplete="email" required></label>
-    <label class="field">Salasana <input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
+  <form id="loginForm" class="box" novalidate>
+    <h1>Tervetuloa</h1>
+    <p>Ryhmän tehtävät ja palautukset yhdessä paikassa. Kysy ryhmäkoodi ryhmän ylläpitäjältä.</p>
+    <label class="field">Ryhmäkoodi <input id="loginCode" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+    <label class="field">Käyttäjänimi <input id="loginUser" autocomplete="username" autocapitalize="off" spellcheck="false" minlength="2" maxlength="30" required>
+      <span class="hint">Keksi itse. Samalla nimellä pääset omiin merkintöihisi myös toisella laitteella.</span></label>
     <div class="actions">
-      <button class="btn primary" id="authBtn" type="submit">Kirjaudu</button>
-      <button class="linkbtn" id="authSwitch" type="button">Uusi täällä? Luo tunnus</button>
+      <button class="btn primary" id="loginBtn" type="submit">Kirjaudu</button>
     </div>
-    <div id="authMsg" class="msg" hidden></div>
+    <div id="loginMsg" class="msg" hidden></div>
   </form>
 </section>
 
-<!-- Ryhmään liittyminen -->
-<section id="join" class="gate" hidden>
+<!-- Uusi käyttäjä: piirakkavalinta -->
+<section id="pieStep" class="gate" hidden>
   <div class="logo">OMT-ryhmä</div>
-  <form id="joinForm" class="box" novalidate>
-    <h1>Liity ryhmään</h1>
-    <p>Kysy ryhmäkoodi ryhmän ylläpitäjältä. Nimeä ei tarvita.</p>
-    <label class="field">Ryhmäkoodi <input id="joinCode" autocomplete="off" required></label>
+  <form id="pieForm" class="box" novalidate>
+    <h1>Hei <span id="hiName"></span>!</h1>
     <fieldset class="choice">
       <legend>Osallistutko piirakkaan?</legend>
       <p class="meta">Piirakka näyttää anonyymisti, moniko on palauttanut tehtävän. Kun punaista on vielä paljon, ryhmä voi muistuttaa toisiaan. Kukaan ei näe, kuka on palauttanut.</p>
       <label class="opt"><input type="radio" name="joinPie" value="1" checked><span><b>Kyllä, osallistun</b><small>Palautukseni näkyvät vihreänä muiden mukana.</small></span></label>
       <label class="opt"><input type="radio" name="joinPie" value="0"><span><b>En osallistu</b><small>Näet piirakat, mutta merkintäsi eivät näy niissä.</small></span></label>
     </fieldset>
-    <div class="actions">
-      <button class="btn primary" type="submit">Liity</button>
-      <button class="linkbtn" type="button" data-logout>Kirjaudu ulos</button>
-    </div>
-    <div id="joinMsg" class="msg" hidden></div>
+    <div class="actions"><button class="btn primary" type="submit">Jatka</button></div>
+    <div id="pieMsg" class="msg" hidden></div>
   </form>
 </section>
 
@@ -128,6 +123,7 @@
 <dialog id="settings" class="box" aria-labelledby="setTitle">
   <form id="setForm" method="dialog">
     <h2 id="setTitle">Asetukset</h2>
+    <p class="who">Kirjautuneena: <b id="sUser"></b></p>
     <div class="pushbox" id="pieBox">
       <p class="pb-title">Piirakka</p>
       <label class="toggle"><input type="checkbox" id="sPie"> Osallistun piirakkaan anonyymisti</label>
@@ -143,15 +139,38 @@
         <button class="btn small danger" type="button" id="pushOff" hidden>Poista käytöstä</button>
       </div>
     </div>
+    <div class="pushbox">
+      <p class="pb-title">Ylläpito</p>
+      <p class="meta pb-text" id="adminState">Kurssien ja tehtävien muokkaus vaatii ylläpitäjän kirjautumisen.</p>
+      <div class="actions">
+        <button class="btn small" type="button" id="adminLoginBtn">Ylläpitäjän kirjautuminen</button>
+        <button class="btn small" type="button" id="adminLogoutBtn" hidden>Kirjaudu ulos ylläpidosta</button>
+      </div>
+    </div>
     <div class="actions">
       <button class="btn primary" value="close">Valmis</button>
       <span class="spacer"></span>
-      <button class="linkbtn" type="button" data-logout>Kirjaudu ulos</button>
+      <button class="linkbtn" type="button" id="logoutBtn">Kirjaudu ulos</button>
     </div>
     <div id="setMsg" class="msg" hidden></div>
   </form>
 </dialog>
 
-<script src="app.js?v=6"></script>
+<!-- Ylläpitäjän kirjautuminen (sähköposti) -->
+<dialog id="adminDlg" class="box" aria-labelledby="admTitle">
+  <form id="adminForm" novalidate>
+    <h2 id="admTitle">Ylläpitäjän kirjautuminen</h2>
+    <p>Vain ryhmän ylläpitäjälle. Muut kirjautuvat ryhmäkoodilla.</p>
+    <label class="field">Sähköposti <input id="email" type="email" autocomplete="email" required></label>
+    <label class="field">Salasana <input id="password" type="password" autocomplete="current-password" required></label>
+    <div class="actions">
+      <button class="btn primary" id="authBtn" type="submit">Kirjaudu</button>
+      <button class="btn" type="button" id="adminCancel">Peru</button>
+    </div>
+    <div id="authMsg" class="msg" hidden></div>
+  </form>
+</dialog>
+
+<script src="app.js?v=7"></script>
 </body>
 </html>
